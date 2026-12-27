@@ -29,6 +29,6 @@ In the Google Sheet:
 
 1. In Google Drive (fattypattygeo), make a folder **FATTY HACCP** and in it a Google Sheet **FATTY ჟურნალი**.
 2. In the sheet: Extensions → Apps Script. Paste `apps-script/Code.gs`. In Project Settings tick "Show appsscript.json" and paste `apps-script/appsscript.json`.
-3. Set a 4-digit password for each person in `PINS` at the top of Code.gs. Run `setup` once and allow access.
+3. Add a second script file named `Pins` and paste `apps-script/Pins.gs` into it. Set a 4-digit password for each person. Later updates only replace Code.gs. Run `setup` once and allow access.
 4. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Copy the link ending in `/exec`.
 5. Put that link in `config.js`.

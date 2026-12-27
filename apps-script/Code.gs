@@ -3,15 +3,8 @@
 // The kitchen app sends entries here; this script writes them to the sheet
 // and saves photos to Drive. Cooks never open the sheet, so they can only add rows.
 
-// 1) Give each person their own 4-digit password before you deploy.
-//    This copy stays private in your Google account; the file on GitHub keeps the placeholders.
-//    To lock someone out (for example if they leave), change their password and deploy again.
-const PINS = {
-  luka:    { name: 'ლუკა',    pin: 'CHANGE_ME' },
-  nika:    { name: 'ნიკა',    pin: 'CHANGE_ME' },
-  lasha:   { name: 'ლაშა',    pin: 'CHANGE_ME' },
-  manager: { name: 'ნიკოლოზი', pin: 'CHANGE_ME', role: 'manager' }, // the owner: manager screens in English
-};
+// The 4 passwords are in the separate file Pins.gs, so this file can be replaced
+// with a newer version without touching them.
 // Broken-equipment emails go to the Google account that runs this script (yours), so no address is written here.
 
 const TZ = 'Asia/Tbilisi';
@@ -218,7 +211,10 @@ function doPost(e) {
   if (req.a === 'save') {
     const lock = LockService.getScriptLock();
     lock.waitLock(25000);
-    try { return out_(save_(req.items || [], me)); } finally { lock.releaseLock(); }
+    let res;
+    try { res = save_(req.items || [], me); } finally { lock.releaseLock(); }
+    res.state = state_(me); res.state.me = me;
+    return out_(res);
   }
   return out_({ ok: false, err: 'action' });
 }
@@ -274,9 +270,8 @@ function photo_(dataUrl, name) {
   if (!dataUrl) return '';
   const m = String(dataUrl).match(/^data:(image\/[a-z]+);base64,(.+)$/);
   if (!m) return '';
-  const props = PropertiesService.getScriptProperties();
-  const root = DriveApp.getFolderById(props.getProperty('PHOTOS'));
-  const folder = sub_(root, Utilities.formatDate(new Date(), TZ, 'yyyy-MM'));
+  if (!photo_.folder) photo_.folder = sub_(DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('PHOTOS')), Utilities.formatDate(new Date(), TZ, 'yyyy-MM'));
+  const folder = photo_.folder;
   const stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH-mm');
   const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], stamp + ' ' + name + '.jpg'));
   return file.getUrl();
@@ -448,10 +443,12 @@ function whoByPin_(pin) {
   const id = Object.keys(PINS).find(k => PINS[k].pin === p);
   return id ? { id: id, name: PINS[id].name, role: PINS[id].role || 'cook' } : null;
 }
+// open the sheet once per request, not once per tab (much faster)
+let SS_ = null; const SH_ = {};
 function sh_(k) {
-  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
-  const ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
-  return ss.getSheetByName(SHEETS[k][0]);
+  if (SH_[k]) return SH_[k];
+  if (!SS_) { const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID'); SS_ = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet(); }
+  return (SH_[k] = SS_.getSheetByName(SHEETS[k][0]));
 }
 function sub_(parent, name) {
   const it = parent.getFoldersByName(name);

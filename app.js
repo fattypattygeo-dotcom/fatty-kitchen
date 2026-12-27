@@ -193,7 +193,7 @@ async function flush() {
   const done = new Set(res.saved || []);
   Q = Q.filter(x => !done.has(x.id)); saveQ();
   netErr = false; lastOk = nowHM(); busy = false;
-  await refresh();
+  if (res.state && res.state.ok) { SV = res.state; LS.set('fatty-state', SV); status(); calmDraw(); } else await refresh();
   if (Q.length) flush();
  } catch (e) { busy = false; netErr = true; status(); setTimeout(flush, 20000); }
 }
@@ -523,7 +523,7 @@ app.addEventListener('click', async e => {
  if (d.key) {
   if (d.key === '⌫') entry = entry.slice(0, -1); else if (entry.length < 4) entry += d.key;
   const dots = app.querySelectorAll('.dots i'); dots.forEach((x, i) => x.classList.toggle('on', i < entry.length));
-  if (entry.length === 4) signIn(entry);
+  if (entry.length === 4) { app.querySelector('.dots').classList.add('busy'); app.querySelector('.code .sub').textContent = 'მოწმდება…'; app.querySelectorAll('.pad button').forEach(x => { x.disabled = true; }); signIn(entry); }
  }
  if (d.out) signOut();
  if (d.ph) showPhoto(d.ph, d.cap);

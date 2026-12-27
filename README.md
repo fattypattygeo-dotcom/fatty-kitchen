@@ -5,6 +5,8 @@ Kitchen app for FATTY Smash Burgers. Georgian only, made for the kitchen tablet 
 - Daily checklists per cook (Luka, Nika, Lasha, everyone), many with photo proof
 - Temperatures at opening and closing: prep fridge 0–2°C, storage fridge 0–4°C, freezer −18°C or colder, grill 230–270°C. Out of range turns red and asks what was done.
 - Stock count (Monday and Thursday), waste log, meat/fat blend calculator, rota (view only)
+- Notes to the next shift, and a "something is broken" report that emails the owner
+- A manager account (English): day reports with photos, problems, notes, Excel and HACCP PDF downloads, and an "I'm working today" mode
 
 ## How it works
 

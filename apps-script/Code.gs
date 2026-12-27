@@ -3,9 +3,15 @@
 // The kitchen app sends entries here; this script writes them to the sheet
 // and saves photos to Drive. Cooks never open the sheet, so they can only add rows.
 
-// 1) Change this to your own 4-digit kitchen code before you deploy.
-//    This copy stays private in your Google account; the code on GitHub keeps the placeholder.
-const KITCHEN_CODE = 'CHANGE_ME';
+// 1) Give each person their own 4-digit password before you deploy.
+//    This copy stays private in your Google account; the file on GitHub keeps the placeholders.
+//    To lock someone out (for example if they leave), change their password and deploy again.
+const PINS = {
+  luka:    { name: 'ლუკა',    pin: 'CHANGE_ME' },
+  nika:    { name: 'ნიკა',    pin: 'CHANGE_ME' },
+  lasha:   { name: 'ლაშა',    pin: 'CHANGE_ME' },
+  burgera: { name: 'ბურგერა', pin: 'CHANGE_ME' },
+};
 
 const TZ = 'Asia/Tbilisi';
 const DAY_STARTS_AT = 5; // a new kitchen day starts at 05:00, like the old page
@@ -153,7 +159,9 @@ const ROTA = [
 
 // ---------- run once: setup ----------
 function setup() {
-  if (KITCHEN_CODE === 'CHANGE_ME') throw new Error('ჯერ შეცვალე KITCHEN_CODE ფაილის თავში (first change KITCHEN_CODE at the top).');
+  const pins = Object.keys(PINS).map(k => PINS[k].pin);
+  if (pins.some(p => !/^\d{4}$/.test(p))) throw new Error('ყველას მიეცი 4-ციფრიანი პაროლი ფაილის თავში (give everyone a 4-digit password at the top).');
+  if (new Set(pins).size !== pins.length) throw new Error('პაროლები განსხვავებული უნდა იყოს (passwords must all be different).');
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   ss.setSpreadsheetTimeZone(TZ);
   const props = PropertiesService.getScriptProperties();
@@ -195,24 +203,25 @@ function doGet() {
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (x) { return out_({ ok: false, err: 'bad' }); }
-  if (KITCHEN_CODE === 'CHANGE_ME' || String(req.code) !== String(KITCHEN_CODE)) return out_({ ok: false, err: 'code' });
-  if (req.a === 'state') return out_(state_());
+  const me = whoByPin_(req.pin);
+  if (!me) { Utilities.sleep(1500); return out_({ ok: false, err: 'pin' }); }
+  if (req.a === 'state') { const st = state_(); st.me = me; return out_(st); }
   if (req.a === 'save') {
     const lock = LockService.getScriptLock();
     lock.waitLock(25000);
-    try { return out_(save_(req.items || [])); } finally { lock.releaseLock(); }
+    try { return out_(save_(req.items || [], me)); } finally { lock.releaseLock(); }
   }
   return out_({ ok: false, err: 'action' });
 }
 
 // ---------- saving ----------
-function save_(items) {
+function save_(items, me) {
   const saved = [];
   items.forEach(it => {
     if (!it || !it.id || !it.t || !SHEETS[it.t]) return;
     if (seen_(it.t, it.id)) { saved.push(it.id); return; }
     const at = new Date(Number(it.at) || Date.now());
-    const day = dayDate_(at), time = Utilities.formatDate(at, TZ, 'HH:mm'), who = str_(it.who);
+    const day = dayDate_(at), time = Utilities.formatDate(at, TZ, 'HH:mm'), who = me.name; // the name comes from the password, never from the phone
     if (it.t === 'check') {
       append_('check', [[day, time, who, str_(it.list), str_(it.text), it.done ? 'კი' : 'არა', photo_(it.photo, who + ' ' + it.key), str_(it.key), it.id]]);
     } else if (it.t === 'temp') {
@@ -313,6 +322,12 @@ function archiveLastMonth() {
 }
 
 // ---------- helpers ----------
+function whoByPin_(pin) {
+  const p = String(pin || '');
+  if (!/^\d{4}$/.test(p)) return null;
+  const id = Object.keys(PINS).find(k => PINS[k].pin === p);
+  return id ? { id: id, name: PINS[id].name } : null;
+}
 function sh_(k) {
   const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
   const ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();

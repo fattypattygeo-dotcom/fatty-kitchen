@@ -8,7 +8,7 @@ const app = $('app'), toastEl = $('toast'), syncEl = $('sync');
 
 // ---------- fixed content ----------
 const O = 'გახსნისას', D = 'მთელი დღე', C = 'დახურვისას';
-const WHO = { luka: { n: 'ლუკა', r: 'სალარო და სტუმრები' }, nika: { n: 'ნიკა', r: 'მარაგი და შეკვეთები' }, lasha: { n: 'ლაშა', r: 'სისუფთავე და უსაფრთხოება' } };
+const WHO = { luka: { n: 'ლუკა', r: 'სალარო და სტუმრები' }, nika: { n: 'ნიკა', r: 'მარაგი და შეკვეთები' }, lasha: { n: 'ლაშა', r: 'სისუფთავე და უსაფრთხოება' }, burgera: { n: 'ბურგერა', r: 'მფლობელი' } };
 const NAMES = { 'ლუკა': 'luka', luka: 'luka', 'ნიკა': 'nika', nika: 'nika', 'ლაშა': 'lasha', lasha: 'lasha' };
 const LIST_NAME = { luka: 'სალარო', nika: 'მარაგი', lasha: 'სისუფთავე', all: 'ყველა ერთად' };
 // '*' = needs a photo, '@o' / '@c' = the temperature screen
@@ -57,7 +57,8 @@ const ICON = {
 const LS = {
  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } },
  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
-let code = LS.get('fatty-code', '');
+let AUTH = LS.get('fatty-auth', null); // { pin, id, name, keep } — kept on this device only if 'remember me' was ticked
+let pin = AUTH ? AUTH.pin : '';
 let Q = LS.get('fatty-q', []);        // entries not yet in the sheet
 let SV = LS.get('fatty-state', null); // last copy of today's state from the sheet
 let qFull = false;
@@ -95,12 +96,14 @@ let post = body => {
   .then(r => r.json()).finally(() => clearTimeout(t));
 }
 // test mode: no Google, everything stays in this page and is gone on reload
+const DEMO_PINS = { '1111': 'luka', '2222': 'nika', '3333': 'lasha', '4444': 'burgera' };
 if (DEMO) {
  const mem = [];
  post = async body => {
   await new Promise(r => setTimeout(r, 300));
-  if (body.a === 'save') { mem.push(...body.items); return { ok: true, saved: body.items.map(x => x.id) }; }
-  const st = { ok: true, day: today(), checks: {}, temps: {}, waste: [], lastStock: {}, items: [], limits: [],
+  const me = DEMO_PINS[body.pin]; if (!me) return { ok: false, err: 'pin' };
+  if (body.a === 'save') { mem.push(...body.items.map(x => ({ ...x, who: WHO[me].n }))); return { ok: true, saved: body.items.map(x => x.id) }; }
+  const st = { ok: true, me: { id: me, name: WHO[me].n }, day: today(), checks: {}, temps: {}, waste: [], lastStock: {}, items: [], limits: [],
    rota: (window.FATTY_ROTA || []).map(([d, on, off]) => ({ day: d, on, off, note: '' })) };
   const hm = at => parts(at).hm;
   mem.forEach(x => {
@@ -111,23 +114,23 @@ if (DEMO) {
   });
   return st;
  };
- code = 'demo'; Q = []; SV = null;
+ Q = []; SV = null;
 }
 function saveQ() { qFull = !LS.set('fatty-q', Q); }
 function enqueue(item) {
  item.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
  item.at = Date.now(); item.day = day; item.hm = nowHM();
- item.who = U.who ? WHO[U.who].n : (item.who || '');
+ item.who = AUTH ? AUTH.name : '';
  Q.push(item); saveQ(); status(); flush();
 }
 async function flush() {
- if (busy || !API || !code || !Q.length) return status();
+ if (busy || !API || !pin || !Q.length) return status();
  busy = true; status();
  const batch = []; let size = 0;
  for (const x of Q) { const s = JSON.stringify(x).length; if (batch.length && size + s > 4e6) break; batch.push(x); size += s; }
  try {
-  const res = await post({ a: 'save', code, items: batch.map(({ day, hm, ...x }) => x) });
-  if (res.err === 'code') { busy = false; return badCode(); }
+  const res = await post({ a: 'save', pin, items: batch.map(({ day, hm, ...x }) => x) });
+  if (res.err === 'pin') { busy = false; return signOut('პაროლი შეიცვალა. შედი ახალი პაროლით'); }
   if (!res.ok) throw new Error(res.err);
   const done = new Set(res.saved || []);
   Q = Q.filter(x => !done.has(x.id)); saveQ();
@@ -137,10 +140,10 @@ async function flush() {
  } catch (e) { busy = false; netErr = true; status(); setTimeout(flush, 20000); }
 }
 async function refresh() {
- if (!API || !code) return;
+ if (!API || !pin) return;
  try {
-  const res = await post({ a: 'state', code });
-  if (res.err === 'code') return badCode();
+  const res = await post({ a: 'state', pin });
+  if (res.err === 'pin') return signOut('პაროლი შეიცვალა. შედი ახალი პაროლით');
   if (res.ok) { SV = res; LS.set('fatty-state', SV); netErr = false; lastOk = lastOk || nowHM(); }
  } catch (e) { netErr = true; }
  status(); calmDraw();
@@ -154,7 +157,21 @@ function status() {
  if (qFull) { c = 'err'; t = 'ტელეფონში ადგილი არ არის. ჩართე ინტერნეტი'; }
  syncEl.className = 'sync ' + c; syncEl.textContent = t;
 }
-function badCode() { code = ''; LS.set('fatty-code', ''); draw(); toast('კოდი შეიცვალა. შეიყვანე ახალი კოდი', 1); }
+function signOut(msg) {
+ pin = ''; AUTH = null; LS.set('fatty-auth', null); U.who = ''; entry = '';
+ location.hash = ''; draw(); if (msg) toast(msg, 1);
+}
+async function signIn(v) {
+ const keep = !!($('keep') && $('keep').checked);
+ try {
+  const r = await post({ a: 'state', pin: v });
+  if (!r.ok || !r.me) { entry = ''; draw(); return toast('პაროლი არასწორია', 1); }
+  pin = v; AUTH = { pin: v, id: r.me.id, name: r.me.name, keep }; U.who = r.me.id;
+  LS.set('fatty-auth', keep ? AUTH : null);
+  SV = r; LS.set('fatty-state', SV); lastOk = nowHM(); entry = ''; lastTouch = Date.now();
+  location.hash = ''; route(); status(); flush();
+ } catch (x) { entry = ''; draw(); toast('ინტერნეტი არ არის', 1); }
+}
 
 // ---------- photos: shrink to about 1000 px before sending ----------
 function shrink(file) {
@@ -170,7 +187,7 @@ function shrink(file) {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const toast = (m, bad) => { toastEl.textContent = m; toastEl.className = bad ? 'bad' : ''; toastEl.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.hidden = true, 2800); };
 const back = (h, t) => `<a class="back" href="#${h}">← ${t || 'უკან'}</a>`;
-const cookBack = () => back(U.who || '', U.who ? WHO[U.who].n : 'სახელები');
+const cookBack = () => back('', 'მთავარი');
 const cam = (k, label) => `<label class="cam${THUMB[k] ? ' has' : ''}">${THUMB[k] ? `<img src="${THUMB[k]}" alt="">` : ICON.cam + (label || 'ფოტო')}<input type="file" accept="image/*" capture="environment" data-k="${k}" aria-label="ფოტო"></label>`;
 
 // ---------- checklists ----------
@@ -190,26 +207,25 @@ const textOf = k => { const [id, rest] = [k.replace(/\d.*$/, ''), k.replace(/^[a
 const bar = id => { const [c, n] = prog(id); return `<div class="bar"><i style="width:${c / n * 100}%"></i></div><div class="count">${c} / ${n}</div>`; };
 
 // ---------- screens ----------
-function codeScreen() {
- return `<div class="code"><a class="logo" href="#"><img src="fatty-logo.png" alt="FATTY"></a><div class="card"><h1>სამზარეულოს კოდი</h1>
- <p class="sub">ერთხელ შეიყვანე. ტელეფონი დაიმახსოვრებს.</p>
- <input id="code" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="კოდი">
- <button class="btn" type="button" data-code="1">შესვლა</button></div></div>`;
+let entry = '';
+function signInScreen() {
+ const dots = [0, 1, 2, 3].map(i => `<i class="${i < entry.length ? 'on' : ''}"></i>`).join('');
+ const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
+ return `<div class="code"><span class="logo"><img src="fatty-logo.png" alt="FATTY"></span><div class="card"><h1>შესვლა</h1>
+ <p class="sub">შეიყვანე შენი პაროლი</p><div class="dots" aria-label="პაროლი">${dots}</div>
+ <div class="pad">${keys.map(k => k === '' ? '<span></span>' : `<button type="button" data-key="${k}" aria-label="${k === '⌫' ? 'წაშლა' : k}">${k}</button>`).join('')}</div>
+ <label class="keep"><input id="keep" type="checkbox"> დამიმახსოვრე ამ ტელეფონზე</label>
+ ${DEMO ? '<p class="sub">სატესტო პაროლები: ლუკა 1111 · ნიკა 2222 · ლაშა 3333 · ბურგერა 4444</p>' : ''}</div></div>`;
 }
-function home() {
- const off = offIds(), on = onNames();
- return `<a class="logo" href="#"><img src="fatty-logo.png" alt="FATTY"></a>
- <p class="today">${dateStr()}${on ? `<small>დღეს მუშაობენ: ${esc(on)}</small>` : ''}</p>
- <h1 style="color:var(--beige);margin-bottom:12px">ვინ ხარ?</h1>
- <nav class="who">${Object.entries(WHO).map(([k, v]) => `<a href="#${k}"${off.includes(k) ? ' class="off"' : ''}><span><strong>${v.n}</strong><small>${v.r}</small></span><b>${off.includes(k) ? 'დასვენება' : prog(k)[0] + ' / ' + prog(k)[1]}</b></a>`).join('')}</nav>`;
-}
+const home = () => cook(AUTH.id);
 function cook(id) {
  const v = WHO[id], t = shift(), off = offIds(), stockDay = t.w === 1 || t.w === 4;
  const tiles = [['temp', 'ტემპერატურა', id === 'lasha' || off.includes('lasha')], ['waste', 'ნარჩენი'], ['stock', 'მარაგი', stockDay && (id === 'nika' || off.includes('nika'))], ['blend', 'ხორცი და ქონი'], ['all', 'ყველა ერთად'], ['rota', 'გრაფიკი']];
- let h = back('', 'სახელები') + `<div class="card"><h1>${v.n}</h1><p class="sub">${v.r} · ${dateStr()}</p>${bar(id)}</div>
+ const own = !!LISTS[id], on = onNames();
+ let h = `<div class="head"><span class="logo sm"><img src="fatty-logo.png" alt="FATTY"></span><button type="button" class="out" data-out="1">გასვლა</button></div><div class="card"><h1>გამარჯობა, ${v.n}</h1><p class="sub">${v.r} · ${dateStr()}${on ? '<br>დღეს მუშაობენ: ' + esc(on) : ''}</p>${own ? bar(id) : ''}</div>
  <div class="tiles">${tiles.map(([k, l, hot]) => `<a href="#${k}"${hot ? ' class="hot"' : ''}>${ICON[k]}${l}</a>`).join('')}</div>`;
  if (off.includes(id)) h += `<div class="card"><b>დღეს დასვენება გაქვს.</b><p class="sub" style="margin:4px 0 0">შენი სია ღიაა დანარჩენებისთვის.</p></div>`;
- h += `<div class="card">${list(id)}</div>`;
+ h += own ? `<div class="card">${list(id)}</div>` : `<div class="card"><h1>ყველა ერთად</h1>${bar('all')}${list('all')}</div>`;
  off.filter(o => o !== id).forEach(o => { h += `<details class="card open"><summary>${WHO[o].n} დღეს არ არის · მისი სია ღიაა (${prog(o)[0]} / ${prog(o)[1]})</summary><div class="card">${list(o)}</div></details>`; });
  return h;
 }
@@ -274,10 +290,11 @@ function rota() {
 // ---------- routing ----------
 const SCREENS = { temp, stock, waste, blend, rota, all };
 function draw() {
- if (API && !code) { app.innerHTML = codeScreen(); return; }
+ if (!API) { app.innerHTML = '<div class="code"><div class="card"><h1>აპი ჯერ არ არის დაკავშირებული</h1></div></div>'; return; }
+ if (!pin) { app.innerHTML = signInScreen(); return; }
+ U.who = AUTH.id;
  const h = location.hash.slice(1);
- if (WHO[h]) U.who = h;
- app.innerHTML = WHO[h] ? cook(h) : SCREENS[h] ? SCREENS[h]() : home();
+ app.innerHTML = SCREENS[h] ? SCREENS[h]() : home();
 }
 function calmDraw() { const a = document.activeElement; if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.type !== 'file') return; draw(); }
 function route() { draw(); scrollTo(0, 0); }
@@ -288,14 +305,12 @@ app.addEventListener('click', async e => {
  const b = e.target.closest('button,a[data-tm]'); if (!b) return;
  const d = b.dataset;
  if (d.tm) U.tm = d.tm;
- if (d.code) {
-  const v = ($('code').value || '').trim(); if (!v) return;
-  if (!API) return toast('აპი ჯერ არ არის დაკავშირებული', 1);
-  b.disabled = true;
-  try { const r = await post({ a: 'state', code: v }); if (r.ok) { code = v; LS.set('fatty-code', v); SV = r; LS.set('fatty-state', SV); lastOk = nowHM(); route(); status(); flush(); } else toast('კოდი არასწორია', 1); }
-  catch (x) { toast('ინტერნეტი არ არის', 1); }
-  b.disabled = false;
+ if (d.key) {
+  if (d.key === '⌫') entry = entry.slice(0, -1); else if (entry.length < 4) entry += d.key;
+  const dots = app.querySelectorAll('.dots i'); dots.forEach((x, i) => x.classList.toggle('on', i < entry.length));
+  if (entry.length === 4) signIn(entry);
  }
+ if (d.out) signOut();
  if (d.seg) { U.tm = d.seg; draw(); }
  if (d.act) { const e2 = U.temp[U.tm][d.act] || (U.temp[U.tm][d.act] = {}); e2.a = +d.i; $('st-' + d.act).innerHTML = tStat(limits().find(r => r.id === d.act)); }
  if (d.st) { const it = stockItems().find(x => x.name === d.st), step = it.unit === 'კგ' ? 0.5 : 1, cur = parseFloat(String(U.stock[d.st] ?? '').replace(',', '.')) || 0; U.stock[d.st] = String(Math.max(0, +(cur + step * d.d).toFixed(1))); const row = b.closest('.srow'); row.querySelector('input').value = U.stock[d.st]; row.classList.toggle('low', low(it, U.stock[d.st])); $('ord').textContent = toOrder(); }
@@ -347,7 +362,10 @@ app.addEventListener('input', e => {
  if (el.id === 'wn') U.w.n = Math.max(1, parseInt(el.value, 10) || 1);
  if (el.id === 'kg') { U.kg = el.value; $('out').innerHTML = blendOut(); }
 });
-app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'code') app.querySelector('[data-code]').click(); });
+// sign out by itself after 10 minutes without a tap, unless 'remember me' was ticked
+let lastTouch = Date.now();
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { lastTouch = Date.now(); }, true);
+setInterval(() => { if (pin && AUTH && !AUTH.keep && Date.now() - lastTouch > 10 * 60000) signOut(); }, 30000);
 
 // ---------- start ----------
 function tick() {

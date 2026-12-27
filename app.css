@@ -115,3 +115,14 @@ label.l{display:block;font-weight:700;color:var(--muted);margin-bottom:6px}
 .who2{color:var(--muted);font-weight:600;font-size:13px;margin-left:4px}
 .last{color:var(--muted);font-size:12.5px;font-weight:600}
 .empty{color:var(--muted);font-weight:600}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.logo.sm{margin:0}.logo.sm img{width:min(130px,36vw)}
+.out{font:700 15px "Noto Sans Georgian",sans-serif;min-height:44px;padding:6px 16px;background:var(--paper);border:3px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 #000;color:var(--ink);cursor:pointer}
+.dots{display:flex;justify-content:center;gap:14px;margin:16px 0}
+.dots i{width:20px;height:20px;border-radius:50%;border:3px solid var(--ink);background:#fff}
+.dots i.on{background:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pad button{min-height:64px;font:900 28px Inter,sans-serif;border:3px solid var(--ink);border-radius:14px;background:var(--beige);color:var(--ink);box-shadow:0 4px 0 #000;cursor:pointer}
+.pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #000}
+.keep{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:16px;font-weight:700;min-height:44px}
+.keep input{width:26px;height:26px;accent-color:var(--ok)}

@@ -10,7 +10,8 @@ Kitchen app for FATTY Smash Burgers. Georgian only, made for the kitchen tablet 
 
 - The page is served by GitHub Pages (this repository).
 - Every entry goes to a Google Apps Script web app (`apps-script/Code.gs`) that writes it to the **FATTY ჟურნალი** Google Sheet and saves photos to Drive. Cooks never open the sheet.
-- A kitchen code, entered once per device, is checked on the Google side. The real code is only in the private Apps Script copy, never in this repository.
+- Each person signs in with their own 4-digit password and sees only their own screen. Passwords are checked on the Google side, and the name on every record comes from the password. The real passwords are only in the private Apps Script copy, never in this repository.
+- Without "remember me", the app signs out after 10 minutes without a tap (for the shared kitchen tablet).
 - Entries made without internet wait on the device and are sent later.
 - On the 1st of each month a PDF of last month's temperatures and checklists is saved to the **არქივი** folder.
 
@@ -26,6 +27,6 @@ In the Google Sheet:
 
 1. In Google Drive (fattypattygeo), make a folder **FATTY HACCP** and in it a Google Sheet **FATTY ჟურნალი**.
 2. In the sheet: Extensions → Apps Script. Paste `apps-script/Code.gs`. In Project Settings tick "Show appsscript.json" and paste `apps-script/appsscript.json`.
-3. Change `KITCHEN_CODE` at the top of Code.gs. Run `setup` once and allow access.
+3. Set a 4-digit password for each person in `PINS` at the top of Code.gs. Run `setup` once and allow access.
 4. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Copy the link ending in `/exec`.
 5. Put that link in `config.js`.

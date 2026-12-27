@@ -2,7 +2,7 @@
 // Entries go to the Google Sheet through the Apps Script link in config.js.
 // Anything not yet sent waits on this device and is sent when the internet is back.
 {
-const API = window.FATTY_API || '';
+const API = window.FATTY_API || (window.FATTY_DEMO ? 'demo' : '');
 const $ = id => document.getElementById(id);
 const app = $('app'), toastEl = $('toast'), syncEl = $('sync');
 
@@ -88,10 +88,30 @@ const onNames = () => { const r = (sv().rota || []).find(x => x.day === day); re
 
 // ---------- sending ----------
 let busy = false, lastOk = '', netErr = false;
-function post(body) {
+const DEMO = !!window.FATTY_DEMO;
+let post = body => {
  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctl.signal })
   .then(r => r.json()).finally(() => clearTimeout(t));
+}
+// test mode: no Google, everything stays in this page and is gone on reload
+if (DEMO) {
+ const mem = [];
+ post = async body => {
+  await new Promise(r => setTimeout(r, 300));
+  if (body.a === 'save') { mem.push(...body.items); return { ok: true, saved: body.items.map(x => x.id) }; }
+  const st = { ok: true, day: today(), checks: {}, temps: {}, waste: [], lastStock: {}, items: [], limits: [],
+   rota: (window.FATTY_ROTA || []).map(([d, on, off]) => ({ day: d, on, off, note: '' })) };
+  const hm = at => parts(at).hm;
+  mem.forEach(x => {
+   if (x.t === 'check') st.checks[x.key] = { done: x.done, who: x.who, time: hm(x.at) };
+   if (x.t === 'temp') st.temps[x.when] = hm(x.at);
+   if (x.t === 'waste') st.waste.unshift({ who: x.who, item: x.item, n: x.n, why: x.why, time: hm(x.at) });
+   if (x.t === 'stock') x.rows.forEach(r => st.lastStock[r.name] = { v: r.v, day: st.day });
+  });
+  return st;
+ };
+ code = 'demo'; Q = []; SV = null;
 }
 function saveQ() { qFull = !LS.set('fatty-q', Q); }
 function enqueue(item) {
@@ -127,6 +147,7 @@ async function refresh() {
 }
 function status() {
  let c = 'ok', t = 'ყველაფერი შენახულია ✓' + (lastOk ? ' · ' + lastOk : '');
+ if (DEMO) { syncEl.className = 'sync err'; syncEl.textContent = 'სატესტო ვერსია · არაფერი ინახება'; return; }
  if (!API) { c = 'err'; t = 'აპი ჯერ არ არის დაკავშირებული'; }
  else if (Q.length) { c = 'wait'; t = (netErr ? 'ინტერნეტს ელოდება' : 'ინახება…') + ' (' + Q.length + ')'; }
  else if (netErr) { c = 'wait'; t = 'ინტერნეტი არ არის'; }
@@ -244,9 +265,10 @@ function blend() {
  <div class="card"><label class="l">აირჩიე პროპორცია</label><div class="chips">${ch}</div></div><div class="res" id="out">${blendOut()}</div>`;
 }
 function rota() {
- const rows = sv().rota || [];
  const wdOf = k => { const [y, m, d] = k.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
- return cookBack() + `<div class="card"><h1>გრაფიკი</h1><p class="sub">ეს კვირა</p>${rows.length ? `<div class="rota">${rows.map(x => { const d = wdOf(x.day); return `<div class="rd${x.day === day ? ' now' : ''}"><div><b>${WD[d.getUTCDay()]}</b><small>${d.getUTCDate()} ${MO[d.getUTCMonth()]}</small></div><div class="ppl">${esc(x.on)}<em>${x.off ? 'დასვენება: ' + esc(x.off) : ''}${x.note ? ' · ' + esc(x.note) : ''}</em></div></div>`; }).join('')}</div>` : '<p class="empty">ამ კვირის გრაფიკი ჯერ არ არის ჩაწერილი.</p>'}</div>`;
+ const t0 = wdOf(day), mon = new Date(t0.getTime() - ((t0.getUTCDay() + 6) % 7) * 864e5), end = new Date(mon.getTime() + 14 * 864e5);
+ const rows = (sv().rota || []).filter(x => { const d = wdOf(x.day); return d >= mon && d < end; });
+ return cookBack() + `<div class="card"><h1>გრაფიკი</h1><p class="sub">ეს და მომავალი კვირა</p>${rows.length ? `<div class="rota">${rows.map(x => { const d = wdOf(x.day); return `<div class="rd${x.day === day ? ' now' : ''}"><div><b>${WD[d.getUTCDay()]}</b><small>${d.getUTCDate()} ${MO[d.getUTCMonth()]}</small></div><div class="ppl">${esc(x.on)}<em>${x.off ? 'დასვენება: ' + esc(x.off) : ''}${x.note ? ' · ' + esc(x.note) : ''}</em></div></div>`; }).join('')}</div>` : '<p class="empty">ამ კვირის გრაფიკი ჯერ არ არის ჩაწერილი.</p>'}</div>`;
 }
 
 // ---------- routing ----------

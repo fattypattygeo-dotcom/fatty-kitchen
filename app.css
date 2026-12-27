@@ -101,7 +101,7 @@ label.l{display:block;font-weight:700;color:var(--muted);margin-bottom:6px}
 .res .bx b{display:block;font:26px "Archivo Black",sans-serif;color:#fff;margin-top:4px}
 .res .bx.fat b{color:var(--beige)}
 .rota{display:grid;gap:0}
-.rd{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.rd{display:grid;grid-template-columns:116px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .rd.now{background:var(--beige);margin:0 -16px;padding:10px 16px}
 .rd b{display:block}.rd small{color:var(--muted);font-weight:600}
 .rd .ppl{font-weight:700}.rd .ppl em{display:block;font-style:normal;color:var(--muted);font-weight:600;font-size:14px}
